@@ -10,7 +10,7 @@ Copy all four Python files to the ESP32's filesystem:
 
 | File | Purpose |
 |---|---|
-| `main.py` | Sets up the shared I2C bus, sensors, display, and update loop. |
+| `boot.py` | Sets up the shared I2C bus, sensors, display, and update loop. |
 | `scd4x.py` | Minimal SCD40/SCD41 I2C driver. |
 | `sht31.py` | Minimal SHT31 I2C driver. |
 | `ssd1306.py` | Minimal SSD1306 128x32 OLED driver. |
@@ -27,7 +27,7 @@ All three modules share the ESP32's I2C data and clock lines:
 ESP32 DevKit             SCD40/SCD41        SHT31            OLED
 -----------              -----------        -----            ----
 GPIO 21 (SDA) ----------- SDA -------------- SDA ------------ SDA
-GPIO 22 (SCL) ----------- SCL -------------- SCL ------------ SCL
+GPIO 22 (SCL) ----------- SCL -------------- SCL ------------ SCK (clock)
 3V3 --------------------- VCC/VIN ---------- VCC/VIN -------- VCC
 GND --------------------- GND -------------- GND ------------ GND
 ```
@@ -37,12 +37,14 @@ In table form:
 | ESP32 DevKit | SCD40/SCD41 | SHT31 | OLED |
 |---|---|---|---|
 | GPIO 21 | SDA | SDA | SDA |
-| GPIO 22 | SCL | SCL | SCL |
+| GPIO 22 | SCL | SCL | SCK (clock) |
 | 3V3 | VCC/VIN | VCC/VIN | VCC |
 | GND | GND | GND | GND |
 
-Use the modules' `SDA` and `SCL` pins, and connect all grounds together. Power
-the modules at 3.3V when supported. Make sure I2C pull-ups connect to 3.3V,
+Connect the OLED pin marked `SCK` to GPIO 22; it is used as the I2C clock line.
+The code uses MicroPython's `scl` parameter for that clock signal. Connect the
+modules' SDA pins to GPIO 21 and all grounds together. Power the modules at
+3.3V when supported. Make sure I2C pull-ups connect to 3.3V,
 not 5V, to keep the ESP32 GPIO voltage safe. The sketch assumes these I2C
 addresses:
 
@@ -50,20 +52,24 @@ addresses:
 |---|---:|
 | SCD40/SCD41 | `0x62` |
 | SHT31 | `0x44` |
-| SSD1306 OLED | `0x3C` |
+| SSD1306 OLED | `0x3C` or `0x3D` |
 
-If a module uses another address, change the relevant address argument or
-constant in its driver or in `main.py`.
+At startup, `boot.py` scans the bus, prints all detected addresses, and selects
+the OLED at `0x3C` or `0x3D`. If neither address appears, check the OLED power,
+common ground, and SDA/SCL wiring. If a module uses another address, change
+the relevant address argument or constant in its driver or in `boot.py`.
 
 ## What each function does
 
-### `main.py`
+### `boot.py`
 
-- `main()` creates I2C bus 0 on GPIO 21 (SDA) and GPIO 22 (SCL), at 100 kHz.
+- `main()` creates I2C bus 0 on GPIO 21 (SDA) and GPIO 22 (SCL; the OLED's
+  `SCK` clock pin), at 100 kHz.
   It initializes the display and both sensors, starts periodic SCD4x
   measurements, then continuously polls the CO2 sensor, reads the SHT31 every
   two seconds, and refreshes the display every second. Missing readings are
-  shown as dashes until the first successful measurement.
+  shown as dashes until the first successful measurement. Before initializing
+  the display, it scans I2C and prints the detected addresses.
 - The `if __name__ == "__main__":` block calls `main()` when this file runs as
   the program entry point.
 
@@ -83,7 +89,7 @@ constant in its driver or in `main.py`.
 - `SCD4x.data_ready()` checks whether a new measurement is available.
 - `SCD4x.read_measurement()` reads and validates the CO2, temperature, and
   humidity words, converts temperature and humidity to engineering units, and
-  returns `(co2_ppm, temperature_c, humidity_percent)`. `main.py` uses the CO2
+  returns `(co2_ppm, temperature_c, humidity_percent)`. `boot.py` uses the CO2
   value; temperature and humidity on the display come from the SHT31.
 
 ### `sht31.py`
@@ -112,6 +118,6 @@ constant in its driver or in `main.py`.
 ## Running
 
 Install MicroPython on the ESP32, copy the four `.py` files to its filesystem,
-and reset the board. MicroPython runs `main.py` on startup. The sensor readings
+and reset the board. MicroPython runs `boot.py` on startup. The sensor readings
 begin appearing after the sensors have produced their first measurements.
 # ESP32_CO2_display
