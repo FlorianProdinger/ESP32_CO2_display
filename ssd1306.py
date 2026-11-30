@@ -45,6 +45,32 @@ class SSD1306:
     def text(self, value, x, y, color=1):
         self.framebuffer.text(value, x, y, color)
 
+    def make_text_buffer(self, value, scale=2):
+        if scale < 1:
+            raise ValueError("Text scale must be at least 1")
+
+        value = str(value)
+        source_width = len(value) * 8
+        source_buffer = bytearray(source_width)
+        source = framebuf.FrameBuffer(
+            source_buffer, source_width, 8, framebuf.MONO_VLSB
+        )
+        source.text(value, 0, 0, 1)
+
+        width = source_width * scale
+        height = 8 * scale
+        buffer = bytearray(width * height // 8)
+        scaled = framebuf.FrameBuffer(
+            buffer, width, height, framebuf.MONO_VLSB
+        )
+        for y in range(8):
+            for x in range(source_width):
+                if source.pixel(x, y):
+                    scaled.fill_rect(
+                        x * scale, y * scale, scale, scale, 1
+                    )
+        return scaled, width, height
+
     def show(self):
         for page in range(self.height // 8):
             self._write_command(0xB0 + page, 0x00, 0x10)

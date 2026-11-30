@@ -63,13 +63,18 @@ the relevant address argument or constant in its driver or in `boot.py`.
 
 ### `boot.py`
 
+- `format_readout(co2_ppm, temperature_c, humidity_percent)` creates the
+  single-line sensor string, using placeholders until readings are available.
 - `main()` creates I2C bus 0 on GPIO 21 (SDA) and GPIO 22 (SCL; the OLED's
-  `SCK` clock pin), at 100 kHz.
-  It initializes the display and both sensors, starts periodic SCD4x
-  measurements, then continuously polls the CO2 sensor, reads the SHT31 every
-  two seconds, and refreshes the display every second. Missing readings are
-  shown as dashes until the first successful measurement. Before initializing
-  the display, it scans I2C and prints the detected addresses.
+  `SCK` clock pin), at 100 kHz to support the SCD4x on the shared bus. It scans
+  for devices, initializes the display and sensors, stops any measurement left
+  running after a soft reboot, then starts periodic CO2 measurement. It polls
+  CO2 every 200 ms and reads the SHT31 every two seconds. The combined
+  readout is rendered at 3x text scale (24 pixels tall on the 32-pixel display)
+  and scrolls left at 45 pixels per second. The display loop targets 18 frames
+  per second; actual refresh rate depends on I2C transfer time and sensor
+  reads. A higher refresh rate would require moving the OLED to a separate,
+  faster I2C bus.
 - The `if __name__ == "__main__":` block calls `main()` when this file runs as
   the program entry point.
 
@@ -86,6 +91,8 @@ the relevant address argument or constant in its driver or in `boot.py`.
   invalid.
 - `SCD4x.start_periodic_measurement()` tells the sensor to begin periodic
   measurements.
+- `SCD4x.stop_periodic_measurement()` stops periodic measurement and waits for
+  the sensor to return to idle mode.
 - `SCD4x.data_ready()` checks whether a new measurement is available.
 - `SCD4x.read_measurement()` reads and validates the CO2, temperature, and
   humidity words, converts temperature and humidity to engineering units, and
@@ -113,6 +120,9 @@ the relevant address argument or constant in its driver or in `boot.py`.
   light pixels.
 - `SSD1306.text(value, x, y, color=1)` draws a text string into the framebuffer
   at pixel position `(x, y)`.
+- `SSD1306.make_text_buffer(value, scale=2)` renders text into a separate,
+  enlarged framebuffer and returns it with its width and height for scrolling
+  or other clipped display effects.
 - `SSD1306.show()` transfers the framebuffer to the OLED.
 
 ## Running

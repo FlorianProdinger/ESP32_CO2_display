@@ -15,7 +15,24 @@ from ssd1306 import SSD1306
 
 I2C_SDA_PIN = 21
 I2C_SCL_PIN = 22  # Connect the OLED's "SCK" clock pin to this GPIO.
+I2C_FREQUENCY = 100000
+FRAME_INTERVAL_US = 1000000 // 18
+SCROLL_SPEED_PIXELS_PER_SECOND = 45
+TEXT_SCALE = 3
 
+
+def format_readout(co2_ppm, temperature_c, humidity_percent):
+    co2_text = "--" if co2_ppm is None else str(co2_ppm)
+    temperature_text = (
+        "--.-" if temperature_c is None else "{:.1f}".format(temperature_c)
+    )
+    humidity_text = (
+        "--.-" if humidity_percent is None
+        else "{:.1f}".format(humidity_percent)
+    )
+    return "CO2:{}ppm|T:{}C|RH:{}%".format(
+        co2_text, temperature_text, humidity_text
+    )
 
 
 def main():
@@ -23,7 +40,7 @@ def main():
         0,
         scl=Pin(I2C_SCL_PIN),
         sda=Pin(I2C_SDA_PIN),
-        freq=100000,
+        freq=I2C_FREQUENCY,
     )
     addresses = i2c.scan()
     print("I2C devices found:", [hex(address) for address in addresses])
@@ -43,50 +60,69 @@ def main():
     co2_sensor = SCD4x(i2c)
     temperature_humidity_sensor = SHT31(i2c)
 
+    co2_sensor.stop_periodic_measurement()
     co2_sensor.start_periodic_measurement()
 
     co2_ppm = None
     temperature_c = None
     humidity_percent = None
-    last_sht31_read = time.ticks_ms()
-    last_display_update = time.ticks_ms()
+    now_ms = time.ticks_ms()
+    last_co2_poll = now_ms
+    last_sht31_read = now_ms
+    last_frame_us = time.ticks_us()
+    scroll_x = float(display.width)
+
+    readout = format_readout(co2_ppm, temperature_c, humidity_percent)
+    readout_frame, readout_width, readout_height = (
+        display.make_text_buffer(readout, scale=TEXT_SCALE)
+    )
+    text_y = (display.height - readout_height) // 2
 
     while True:
-        if co2_sensor.data_ready():
-            new_co2, _, _ = co2_sensor.read_measurement()
-            if new_co2 > 0:
-                co2_ppm = new_co2
-
         now = time.ticks_ms()
+        if time.ticks_diff(now, last_co2_poll) >= 200:
+            last_co2_poll = now
+            if co2_sensor.data_ready():
+                new_co2, _, _ = co2_sensor.read_measurement()
+                if new_co2 > 0:
+                    co2_ppm = new_co2
+
         if time.ticks_diff(now, last_sht31_read) >= 2000:
             last_sht31_read = now
             temperature_c, humidity_percent = (
                 temperature_humidity_sensor.measure()
             )
 
-        if time.ticks_diff(now, last_display_update) >= 1000:
-            last_display_update = now
-            display.fill(0)
-            display.text("Air monitor", 0, 0)
+        new_readout = format_readout(
+            co2_ppm, temperature_c, humidity_percent
+        )
+        if new_readout != readout:
+            readout = new_readout
+            readout_frame, readout_width, _ = (
+                display.make_text_buffer(readout, scale=TEXT_SCALE)
+            )
+            if scroll_x < -readout_width:
+                scroll_x = float(display.width)
 
-            if co2_ppm is None:
-                display.text("CO2: -- ppm", 0, 8)
-            else:
-                display.text("CO2: {} ppm".format(co2_ppm), 0, 8)
+        frame_started_us = time.ticks_us()
+        frame_elapsed_us = time.ticks_diff(frame_started_us, last_frame_us)
+        if frame_elapsed_us < FRAME_INTERVAL_US:
+            time.sleep_us(FRAME_INTERVAL_US - frame_elapsed_us)
+            frame_started_us = time.ticks_us()
+            frame_elapsed_us = time.ticks_diff(
+                frame_started_us, last_frame_us
+            )
 
-            if temperature_c is None:
-                display.text("Temp: --.- C", 0, 16)
-            else:
-                display.text("Temp: {:.1f} C".format(temperature_c), 0, 16)
+        last_frame_us = frame_started_us
+        scroll_x -= (
+            SCROLL_SPEED_PIXELS_PER_SECOND * frame_elapsed_us / 1000000
+        )
+        if scroll_x < -readout_width:
+            scroll_x = float(display.width)
 
-            if humidity_percent is None:
-                display.text("RH: --.- %", 0, 24)
-            else:
-                display.text("RH: {:.1f} %".format(humidity_percent), 0, 24)
-
-            display.show()
-
-        time.sleep_ms(50)
+        display.fill(0)
+        display.framebuffer.blit(readout_frame, int(scroll_x), text_y)
+        display.show()
 
 
 if __name__ == "__main__":

@@ -36,6 +36,10 @@ class SCD4x:
     def start_periodic_measurement(self):
         self._send_command(0x21B1)
 
+    def stop_periodic_measurement(self):
+        self._send_command(0x3F86)
+        sleep_ms(500)
+
     def data_ready(self):
         self._send_command(0xE4B8)
         response = self.i2c.readfrom(self.address, 3)
