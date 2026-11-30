@@ -73,8 +73,9 @@ the relevant address argument or constant in its driver or in `boot.py`.
   readout is rendered at 3x text scale (24 pixels tall on the 32-pixel display)
   and scrolls left at 45 pixels per second. The display loop targets 18 frames
   per second; actual refresh rate depends on I2C transfer time and sensor
-  reads. A higher refresh rate would require moving the OLED to a separate,
-  faster I2C bus.
+  reads. Startup checkpoints and updated sensor readouts are printed to the
+  serial console. A higher refresh rate would require moving the OLED to a
+  separate, faster I2C bus.
 - The `if __name__ == "__main__":` block calls `main()` when this file runs as
   the program entry point.
 
@@ -120,9 +121,8 @@ the relevant address argument or constant in its driver or in `boot.py`.
   light pixels.
 - `SSD1306.text(value, x, y, color=1)` draws a text string into the framebuffer
   at pixel position `(x, y)`.
-- `SSD1306.make_text_buffer(value, scale=2)` renders text into a separate,
-  enlarged framebuffer and returns it with its width and height for scrolling
-  or other clipped display effects.
+- `SSD1306.text_scaled(value, x, y, scale=2, color=1)` draws enlarged text
+  directly into the display framebuffer, clipping it at the screen edges.
 - `SSD1306.show()` transfers the framebuffer to the OLED.
 
 ## Running

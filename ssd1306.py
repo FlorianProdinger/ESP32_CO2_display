@@ -14,6 +14,8 @@ class SSD1306:
         self.framebuffer = framebuf.FrameBuffer(
             self.buffer, width, height, framebuf.MONO_VLSB
         )
+        self._text_cache_value = None
+        self._text_cache = None
 
         self._write_command(
             0xAE,             # Display off
@@ -45,31 +47,45 @@ class SSD1306:
     def text(self, value, x, y, color=1):
         self.framebuffer.text(value, x, y, color)
 
-    def make_text_buffer(self, value, scale=2):
+    def text_scaled(self, value, x, y, scale=2, color=1):
         if scale < 1:
             raise ValueError("Text scale must be at least 1")
 
         value = str(value)
-        source_width = len(value) * 8
-        source_buffer = bytearray(source_width)
-        source = framebuf.FrameBuffer(
-            source_buffer, source_width, 8, framebuf.MONO_VLSB
-        )
-        source.text(value, 0, 0, 1)
+        if not value:
+            return
 
-        width = source_width * scale
-        height = 8 * scale
-        buffer = bytearray(width * height // 8)
-        scaled = framebuf.FrameBuffer(
-            buffer, width, height, framebuf.MONO_VLSB
+        if value != self._text_cache_value:
+            source_width = len(value) * 8
+            source_buffer = bytearray(source_width)
+            source = framebuf.FrameBuffer(
+                source_buffer, source_width, 8, framebuf.MONO_VLSB
+            )
+            source.text(value, 0, 0, 1)
+            self._text_cache_value = value
+            self._text_cache = source, source_width
+        else:
+            source, source_width = self._text_cache
+
+        first_x = max(0, -x // scale)
+        last_x = min(
+            source_width,
+            (self.width - x + scale - 1) // scale,
         )
-        for y in range(8):
-            for x in range(source_width):
-                if source.pixel(x, y):
-                    scaled.fill_rect(
-                        x * scale, y * scale, scale, scale, 1
+        for source_y in range(8):
+            target_y = y + source_y * scale
+            if target_y + scale <= 0 or target_y >= self.height:
+                continue
+            for source_x in range(first_x, last_x):
+                if source.pixel(source_x, source_y):
+                    target_x = x + source_x * scale
+                    self.framebuffer.fill_rect(
+                        target_x,
+                        target_y,
+                        scale,
+                        scale,
+                        color,
                     )
-        return scaled, width, height
 
     def show(self):
         for page in range(self.height // 8):

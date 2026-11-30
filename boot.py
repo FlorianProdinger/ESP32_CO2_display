@@ -56,12 +56,17 @@ def main():
             "on GPIO 22."
         )
 
+    print("Initializing OLED")
     display = SSD1306(i2c, width=128, height=32, address=oled_address)
+    print("OLED initialized")
+
     co2_sensor = SCD4x(i2c)
     temperature_humidity_sensor = SHT31(i2c)
 
+    print("Restarting SCD4x measurement")
     co2_sensor.stop_periodic_measurement()
     co2_sensor.start_periodic_measurement()
+    print("SCD4x measurement started")
 
     co2_ppm = None
     temperature_c = None
@@ -70,13 +75,12 @@ def main():
     last_co2_poll = now_ms
     last_sht31_read = now_ms
     last_frame_us = time.ticks_us()
-    scroll_x = float(display.width)
+    scroll_x = 0.0
 
     readout = format_readout(co2_ppm, temperature_c, humidity_percent)
-    readout_frame, readout_width, readout_height = (
-        display.make_text_buffer(readout, scale=TEXT_SCALE)
-    )
-    text_y = (display.height - readout_height) // 2
+    print("Starting marquee:", readout)
+    readout_width = len(readout) * 8 * TEXT_SCALE
+    text_y = (display.height - 8 * TEXT_SCALE) // 2
 
     while True:
         now = time.ticks_ms()
@@ -98,9 +102,8 @@ def main():
         )
         if new_readout != readout:
             readout = new_readout
-            readout_frame, readout_width, _ = (
-                display.make_text_buffer(readout, scale=TEXT_SCALE)
-            )
+            print("Readout:", readout)
+            readout_width = len(readout) * 8 * TEXT_SCALE
             if scroll_x < -readout_width:
                 scroll_x = float(display.width)
 
@@ -121,7 +124,9 @@ def main():
             scroll_x = float(display.width)
 
         display.fill(0)
-        display.framebuffer.blit(readout_frame, int(scroll_x), text_y)
+        display.text_scaled(
+            readout, int(scroll_x), text_y, scale=TEXT_SCALE
+        )
         display.show()
 
 
